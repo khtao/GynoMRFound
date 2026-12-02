@@ -1,0 +1,2 @@
+locked evaluation exit=0
+PASS: locked evaluation reproduces the saved external-test predictions exactly (pandas assert_frame_equal).

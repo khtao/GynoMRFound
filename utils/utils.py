@@ -13,7 +13,10 @@ def multi_label(y_label, y_pred, func):
     class_num = y_label.shape[1]
     out = []
     for i in range(class_num):
-        out.append(func(y_label[:, i], y_pred[:, i]))
+        try:
+            out.append(func(y_label[:, i], y_pred[:, i]))
+        except ValueError:
+            out.append(float("nan"))
     return out
 
 

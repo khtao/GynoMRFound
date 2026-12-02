@@ -1,0 +1,45 @@
+{
+  "scope": "Stored internal-test scores only; row bootstrap assumes independent patients. No development baseline, model inference, or independent calibration.",
+  "results": [
+    {
+      "cohort": "CC",
+      "n_rows": 145,
+      "deaths": 20,
+      "c_index": 0.8129161118508655,
+      "ci95": [
+        0.6985385159907035,
+        0.9038531196953452
+      ],
+      "valid_bootstraps": 1000,
+      "requested_bootstraps": 1000,
+      "seed": 42,
+      "hr_per_sd": 6.18252771628497,
+      "hr_ci95": [
+        2.5660455842373895,
+        14.895935285573517
+      ],
+      "rho": -0.35037593984962395,
+      "p_exploratory": 0.12989410232900503
+    },
+    {
+      "cohort": "EC",
+      "n_rows": 218,
+      "deaths": 18,
+      "c_index": 0.6921274601686973,
+      "ci95": [
+        0.5424919828610287,
+        0.8285316936057019
+      ],
+      "valid_bootstraps": 1000,
+      "requested_bootstraps": 1000,
+      "seed": 42,
+      "hr_per_sd": 2.0119671331835645,
+      "hr_ci95": [
+        1.159465227991739,
+        3.4912748112526675
+      ],
+      "rho": 0.3353973168214654,
+      "p_exploratory": 0.17363506116754218
+    }
+  ]
+}

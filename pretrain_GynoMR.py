@@ -1,7 +1,6 @@
 import argparse
 import os
 
-os.environ["CUDA_VISIBLE_DEVICES"] = "4,5"
 from glob import glob
 import torch
 import torch.optim as optim
@@ -45,13 +44,16 @@ def loop_pretrain_clip(
         data_parallel=False
 ):
     metrics = defaultdict(list)
-    aug = AugmentTensor([['resolution', 0.25], ['flip', 0.25], ['nosie', 0.25],
+    aug = AugmentTensor([['resolution', 0.25], ['flip', 0.25], ['noise', 0.25],
                          ['intensity', 0.25], ])
     loss_func = torch.nn.BCEWithLogitsLoss()
-    best_f1 = 0
+    metadata_loss_weight = 0.5
+    best_f1 = -1
 
     if data_parallel:
         model = DataParallel(model).to(device)
+    else:
+        model = model.to(device)
     for epoch in range(epochs):
         visualizer.plot('lr', optimizer.param_groups[0]["lr"])
         print(f"Epoch {epoch + 1}/{epochs}")
@@ -75,8 +77,8 @@ def loop_pretrain_clip(
             if data_parallel:
                 loss = torch.mean(loss)
             outputs = outputs[label_mask == 1, ...]
-            loss_cls = loss_func(outputs, labels)
-            loss += loss_cls
+            loss_cls = loss_func(outputs, labels.reshape(-1, 27)) if outputs.shape[0] else outputs.sum() * 0
+            loss = loss + metadata_loss_weight * loss_cls
             if i == 0:
                 fig = visualize_3d(pred, inputs, mask)
                 visualizer.img('train_image', fig)
@@ -87,7 +89,7 @@ def loop_pretrain_clip(
             epoch_loss += loss.item()
         lr_scheduler.step()
 
-        epoch_loss /= total_len
+        epoch_loss /= max(1, total_len)
         print(f"Training loss: {epoch_loss:.4f}, Training learning rate: {lr_scheduler.get_last_lr()[0]:.8f}")
         visualizer.plot('train_loss', epoch_loss)
 
@@ -109,16 +111,19 @@ def loop_pretrain_clip(
                     outputs = outputs[label_mask == 1, ...]
                     if data_parallel:
                         loss = torch.mean(loss)
-                    preds.append(outputs)
-                    targets.append(labels)
+                    if outputs.shape[0]:
+                        preds.append(outputs)
+                        targets.append(labels.reshape(-1, 27))
                     val_loss += loss.item()
                     if i == 0:
                         fig = visualize_3d(pred, inputs, mask)
                         visualizer.img('val_image', fig)
 
-                val_loss /= len(val_loader)
+                val_loss /= max(1, len(val_loader))
                 visualizer.plot('val_loss', val_loss)
                 print(f"Validation loss: {val_loss:.4f}")
+                if not preds:
+                    raise ValueError("Validation metadata contains no labeled volumes")
                 preds = torch.cat(preds, dim=0).sigmoid()
                 targets = torch.cat(targets, dim=0)
                 preds_label = (preds >= 0.5).long()
@@ -161,39 +166,39 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--model_name", type=str, default="base", help="model name to train")
     parser.add_argument("--save_path", type=str,
-                        default="pretrained_models/pretrained_maeclip_base_with_label_all_data.pth",
+                        default="pretrained_models/GynoMRFound/pretrained_GynoMRFound.pth",
                         help="Path to save the model")
-    parser.add_argument("--pretrained_path", type=str,
-                        default='pretrained_models/pretrained_maeclip_base_with_label_long+_best.pth',
-                        help="Path to save the model")
-    parser.add_argument("--epochs", type=int, default=50, help="Number of epochs to train the model")
-    parser.add_argument("--batch_size", type=int, default=28, help="Batch size for training")
-    parser.add_argument("--n_cpus", type=int, default=64, help="Number of cpus to use for data loading")
-    parser.add_argument("--lr", type=float, default=1e-5, help="Learning rate for training")
+    parser.add_argument("--pretrained_path", type=str, default=None,
+                        help="Optional checkpoint to resume from")
+    parser.add_argument("--epochs", type=int, default=500, help="Number of epochs to train the model")
+    parser.add_argument("--batch_size", type=int, default=8, help="Batch size for training")
+    parser.add_argument("--n_cpus", type=int, default=8, help="Number of cpus to use for data loading")
+    parser.add_argument("--lr", type=float, default=1e-4, help="Learning rate for training")
     parser.add_argument("--weight_decay", type=float, default=1e-5, help="Weight decay for training")
     parser.add_argument("--patch_size", type=int, default=16, help="Patch size for the model")
     parser.add_argument("--img_size", type=int, default=128, help="Image size for the model")
-    parser.add_argument("--decoder_hidden_size", type=int, default=384, help="Decoder hidden size for the model")
-    parser.add_argument("--decoder_num_layers", type=int, default=3, help="Number of layers for the decoder")
-    parser.add_argument("--decoder_num_heads", type=int, default=12, help="Number of heads for the decoder")
-    parser.add_argument(
-        "--qkv_bias", type=bool, default=True, help="Whether to use bias in qkv projection for the model"
-    )
-    parser.add_argument("--dropout_rate", type=float, default=0.1, help="Dropout rate for the model")
     parser.add_argument("--masking_ratio", type=float, default=0.75, help="Masking ratio for the model")
-    parser.add_argument("--norm_pix_loss", type=bool, default=False, help="Whether to normalize the loss or not")
-    parser.add_argument("--entity", type=str, default='khtao', help="Entity for wandb logging")
-    parser.add_argument("--project", type=str, default="MAEWithAllData", help="Project for wandb logging")
+    parser.add_argument("--project", type=str, default="GynoMRFound_pretrain", help="Project for wandb logging")
     parser.add_argument("--seed", type=int, default=1999, help="Seed for reproducibility")
-    parser.add_argument("--warmup_epochs", type=int, default=5, help="Warmup epochs for the model")
-    parser.add_argument("--scaling_factor", type=int, default=20, help="Scaling factor for the model")
+    parser.add_argument("--lmdb_root", type=str, default=None, help="LMDB cache directory")
+    parser.add_argument("--data_root", type=str, default=None, help="Root directory of the MRI volumes")
+    parser.add_argument("--train_meta", type=str, default=None, help="Metadata file or directory for training")
+    parser.add_argument("--val_meta", type=str, default=None, help="Metadata file or directory for validation")
+    parser.add_argument("--spacing", type=float, nargs=3, default=(2.,2.,1.5))
+    parser.add_argument("--device", type=str, default="auto", help="auto, cpu or cuda device")
     args = parser.parse_args()
+    if not args.train_meta or not args.val_meta: parser.error("Specify distinct train and validation metadata")
+    if args.img_size != 128 or args.patch_size != 16: parser.error("Released pretraining configuration uses 128³ input and 16³ patches")
     visualizer = Visualizer(args.project)
     visualizer.print_args(args)
     set_determinism(seed=args.seed)
 
-    train_dataset = get_train_text_dataset()
-    val_dataset = get_val_text_dataset()
+    train_dataset = get_train_text_dataset(meta_path=args.train_meta, lmdb_root=args.lmdb_root,
+                                           dir_root=args.data_root, pixdim=tuple(args.spacing), image_size=(args.img_size,)*3)
+    val_dataset = get_val_text_dataset(meta_path=args.val_meta, lmdb_root=args.lmdb_root,
+                                       dir_root=args.data_root, pixdim=tuple(args.spacing), image_size=(args.img_size,)*3)
+    if {os.path.dirname(r["path"]) for r in train_dataset.meta_data} & {os.path.dirname(r["path"]) for r in val_dataset.meta_data}:
+        raise ValueError("Train/validation patient directories overlap")
     train_loader = DataLoader(
         train_dataset,
         batch_size=args.batch_size,
@@ -216,21 +221,17 @@ if __name__ == "__main__":
                           classification=True,
                           n_outputs=27
                           )
-    if args.pretrained_path is not None:
+    if args.pretrained_path:
         state_dict = torch.load(args.pretrained_path, weights_only=True)
-        try:
-            model.load_state_dict(state_dict)
-            print('model loaded fully')
-        except:
-            state_dict = {k: v for k, v in state_dict.items() if "output" not in k}
-            model.load_state_dict(state_dict, strict=False)
-            print('model with strict=False')
+        model.load_state_dict(state_dict, strict=True)
     print(sum(p.numel() for p in model.parameters() if p.requires_grad))
-    device = "cuda"
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu") if args.device == 'auto' \
+        else torch.device(args.device)
     model = model.to(device)
     optimizer = optim.NAdam(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     lr_scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, args.epochs)
-    # lr_scheduler.step(25)
+    os.makedirs(os.path.dirname(os.path.abspath(args.save_path)) or '.', exist_ok=True)
+    data_parallel = str(device) == 'cuda' and torch.cuda.device_count() > 1
     _, _ = loop_pretrain_clip(
         model=model,
         train_loader=train_loader,
@@ -241,5 +242,5 @@ if __name__ == "__main__":
         device=device,
         visualizer=visualizer,
         save_path=args.save_path,
-        data_parallel=True
+        data_parallel=data_parallel
     )

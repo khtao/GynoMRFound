@@ -1,0 +1,24 @@
+test_checkpoint_missing_and_prefix (test_contracts.Contracts.test_checkpoint_missing_and_prefix) ... ok
+test_cox_breslow (test_contracts.Contracts.test_cox_breslow) ... ok
+test_encoder_fail_closed (test_contracts.Contracts.test_encoder_fail_closed) ... ok
+test_manifest_patient_ids (test_contracts.Contracts.test_manifest_patient_ids) ... ok
+test_patient_dataset_and_report_loss (test_contracts.Contracts.test_patient_dataset_and_report_loss) ... ok
+test_seg_encoder_mapping (test_contracts.Contracts.test_seg_encoder_mapping) ... ok
+test_five_channel_segmentation (test_contracts.ImagingSmoke.test_five_channel_segmentation) ... skipped 'MONAI/NiBabel unavailable'
+test_tiny_real_encoder_and_nifti (test_contracts.ImagingSmoke.test_tiny_real_encoder_and_nifti) ... skipped 'MONAI/NiBabel unavailable'
+test_baseline_and_calibration (test_survival.SurvivalContracts.test_baseline_and_calibration) ... ok
+test_bootstrap_sparse (test_survival.SurvivalContracts.test_bootstrap_sparse) ... ok
+test_breslow_ties_and_batch_normalization (test_survival.SurvivalContracts.test_breslow_ties_and_batch_normalization) ... ok
+test_competing_risk (test_survival.SurvivalContracts.test_competing_risk) ... ok
+test_concordance_direction_and_ties (test_survival.SurvivalContracts.test_concordance_direction_and_ties) ... ok
+test_extreme_logits_and_no_event (test_survival.SurvivalContracts.test_extreme_logits_and_no_event) ... ok
+test_legacy_exact_path_conversion (test_survival.SurvivalContracts.test_legacy_exact_path_conversion) ... ok
+test_manifests_and_leakage (test_survival.SurvivalContracts.test_manifests_and_leakage) ... ok
+test_optional_position_embedding_cpu (test_survival.SurvivalContracts.test_optional_position_embedding_cpu) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 0.041s
+
+OK (skipped=2)
+Loaded 5/5 required tensors; unused target: ['clip_mlp.weight', 'clip_mlp.bias']
+Loaded 4/4 required tensors; unused target: []

@@ -73,7 +73,7 @@ class Visualizer(object):
         data = open(train_file, 'r').readlines()
         n = 0
         for line in data:
-            if '###参数配置###' in line:
+            if '### configuration ###' in line:
                 n += 1
             if n == 1:
                 print(line, end='')

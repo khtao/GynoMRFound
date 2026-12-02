@@ -1,18 +1,18 @@
 import torch, einops
 from torch import nn
 import numpy as np
-from timm.models.layers import trunc_normal_
+from torch.nn.init import trunc_normal_
 class PositionEmbedding(nn.Module):
     def __init__(self, size, dim=512):
         super().__init__()
         self.size=size
         self.pe = nn.Embedding(size+1, dim, padding_idx=0)
-        self.pos_ids = torch.arange(1, size+1, dtype=torch.long).cuda()
+        self.register_buffer('pos_ids', torch.arange(1, size+1, dtype=torch.long), persistent=False)
         
     def forward(self, emb):
         device = emb.device
         b, n, *_ = emb.shape
-        pos_ids = self.pos_ids
+        pos_ids = self.pos_ids[:n].to(device)
         if n > self.size:
             zeros = torch.zeros(n-self.size, dtype=torch.long, device=device)
             pos_ids = torch.cat([pos_ids, zeros])

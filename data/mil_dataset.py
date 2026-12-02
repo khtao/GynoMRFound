@@ -245,10 +245,11 @@ class MILFoldDataset(dataset.Dataset):
             fold_data = torch.load(self.fold_path, weights_only=False, map_location='cpu')
         else:
             all_list = list(meta_data_dict.keys())
-            np.random.seed(None)
+            np.random.seed(3407)
             np.random.shuffle(all_list)
-            every_num = len(all_list) // 5
-            fold_data = [all_list[i * every_num:(i + 1) * every_num] for i in range(5)]
+            fold_data = [[] for _ in range(5)]
+            for i, key in enumerate(all_list):
+                fold_data[i % 5].append(key)
             torch.save(fold_data, self.fold_path)
         if self.mode == 'train':
             for i in range(len(fold_data)):
@@ -346,50 +347,23 @@ class MILFoldDataset(dataset.Dataset):
 
 
 if __name__ == '__main__':
-    print('hello')
-    import SimpleITK as sitk
+    import argparse
 
-    data = open('/home/khtao/MRI_foundation_model_dataset/Public_Abdomen/atlas-train-dataset-1.0.1/train/dataset.json')
-    data = json.load(data)
-    files = []
-    for dd in data['training']:
-        files.append(dd['image'] + ',' + dd['label'])
+    parser = argparse.ArgumentParser(description='Write five cross-validation folds from a dataset.json')
+    parser.add_argument('--dataset_json', type=str, required=True)
+    parser.add_argument('--save_root', type=str, required=True)
+    parser.add_argument('--seed', type=int, default=3407)
+    args = parser.parse_args()
 
-    save_root = '/home/khtao/MRI_foundation_model_dataset/Public_Abdomen/atlas-train-dataset-1.0.1/train'
-    total = len(files)
-    # for line in data:
-    #     if cc[jj] in line:
-    #         pp = line.split(', ')[0].split('/')[-2]
-    #         if pp not in data_dict.keys():
-    #             data_dict[pp] = []
-    #         data_dict[pp].append(line)
-    #         total += 1
-    # keys_list = list(data_dict.keys())
+    with open(args.dataset_json, 'r', encoding='utf-8') as handle:
+        data = json.load(handle)
+    files = [dd['image'] + ',' + dd['label'] for dd in data['training']]
+    np.random.seed(args.seed)
     np.random.shuffle(files)
-    every_fold = int(total / 5)
-    fs_list = []
-    for i in range(5):
-        train_fs = open(save_root + f'/cross_fold{i}.txt', 'w')
-        fs_list.append(train_fs)
-    num = 0
-    for pp in files:
-        fs = fs_list[min(num // every_fold, 4)]
-        fs.write(pp + '\n')
-        num += 1
-    # fs.close()
-    # fs = open(root_path + '/val_list.txt', 'w')
-    # for i in range(train_num, total):
-    #     ori_dir = data_list[i][0]
-    #     mask_dir = data_list[i][1]
-    #     fs.write(ori_dir + ', ' + mask_dir + '\n')
-    # fs.close()
-    # my_dataset = MILFoldDataset(path_list='datasets/train-风险分层-vit3d-all-datasets-update-dataset.pt',
-    #                             return_key='Ki67（小于等于50%：弱阳性，大于50%：强阳性）', mode='train',
-    #                             meta_path=[
-    #                                 '/mnt/Dataset/Foundation_Model/下游任务/可用下游任务表格/子宫内膜癌/风险分层-深汕妇科_ori.xlsx',
-    #                                 '/mnt/Dataset/Foundation_Model/下游任务/可用下游任务表格/子宫内膜癌/风险分层-所见及结论_中山二院.xlsx',
-    #                                 '/mnt/Dataset/Foundation_Model/下游任务/可用下游任务表格/子宫内膜癌/风险分层-中山肿瘤医院.xlsx',
-    #                                 '/mnt/Dataset/Foundation_Model/下游任务/可用下游任务表格/子宫内膜癌/风险分层-dongguan.xlsx',
-    #                                 '/mnt/Dataset/Foundation_Model/下游任务/可用下游任务表格/子宫内膜癌/风险分层-foushan.xlsx',
-    #                                 '/mnt/Dataset/Foundation_Model/下游任务/可用下游任务表格/子宫内膜癌/风险分层-shantou.xlsx'])
-    # print(my_dataset[0])
+    every_fold = max(1, int(len(files) / 5))
+    fs_list = [open(os.path.join(args.save_root, f'cross_fold{i}.txt'), 'w', encoding='utf-8')
+               for i in range(5)]
+    for num, pp in enumerate(files):
+        fs_list[min(num // every_fold, 4)].write(pp + '\n')
+    for fs in fs_list:
+        fs.close()

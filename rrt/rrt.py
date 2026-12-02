@@ -2,7 +2,18 @@ from rrt.emb_position import *
 from rrt.rmsa import *
 from rrt.nystrom_attention import NystromAttention
 from rrt.datten import DAttention
-from timm.models.layers import DropPath
+class DropPath(nn.Module):
+    """Per-sample stochastic depth; identical default (disabled) to the original."""
+    def __init__(self, drop_prob=0.):
+        super().__init__()
+        if not 0 <= drop_prob < 1: raise ValueError('drop_prob must be in [0,1)')
+        self.drop_prob = drop_prob
+    def forward(self,x):
+        if not self.training or self.drop_prob == 0: return x
+        keep = 1-self.drop_prob
+        mask = x.new_empty((x.shape[0],)+(1,)*(x.ndim-1)).bernoulli_(keep)
+        return x * mask / keep
+
 
 
 def initialize_weights(module):

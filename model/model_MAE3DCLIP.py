@@ -287,11 +287,8 @@ class MAECLIP3DVIT(nn.Module):
             )
             for i in range(num_layers)])
         self.norm = nn.LayerNorm(hidden_size)
-        self.pool = 'mean'
-        # self.cls_token = nn.Parameter(torch.zeros(1, 1, hidden_size))
-        # trunc_normal_(self.cls_token, std=0.02)
         self.clip_mlp = nn.Linear(hidden_size, clip_dim, bias=True)
-        self.pool = pool
+        self.pool = pool or 'mean'
         if classification:
             if n_outputs is None:
                 raise ValueError("if classification mode, provide a not None n_outputs")
@@ -343,6 +340,22 @@ class MAECLIP3DVIT(nn.Module):
                 ).mean(1), hidden_states
             else:
                 return input_tokens, hidden_states
+
+    def forward_feature(self, x):
+        input_tokens = self.tokenizer(x)
+        if hasattr(self, "cls_token"):
+            cls_tokens = self.cls_token.expand(input_tokens.shape[0], -1, -1)
+            input_tokens = torch.cat([cls_tokens, input_tokens], dim=1)
+        for blk in self.blocks:
+            input_tokens = blk(input_tokens)
+        input_tokens = self.norm(input_tokens)
+        if self.pool == 'mean':
+            if hasattr(self, "cls_token"):
+                return input_tokens[:, 1:, :].mean(dim=1)
+            return input_tokens.mean(dim=1)
+        if hasattr(self, "cls_token"):
+            return input_tokens[:, 0]
+        return input_tokens.mean(dim=1)
 
     def forward_latent(self, latent):
         latent = self.clip_mlp(latent)

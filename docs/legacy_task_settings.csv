@@ -1,0 +1,17 @@
+﻿legacy_label_column,learning_rate,oversampling_ratio,status
+侵犯宫颈,8.5e-05,0.15,supplied code only; not verified checkpoint config
+KI67,2e-05,0.8,supplied code only; not verified checkpoint config
+卵巢,1e-05,0.8,supplied code only; not verified checkpoint config
+宫旁浸润,9e-05,0.9,supplied code only; not verified checkpoint config
+淋巴结转移（0：无；1：有）,6e-05,1.0,supplied code only; not verified checkpoint config
+绝经（0-否，1-是）,8e-05,,supplied code only; not verified checkpoint config
+P53,5e-05,1.0,supplied code only; not verified checkpoint config
+P16,8e-05,0.2,supplied code only; not verified checkpoint config
+肌层深度：0：无；1：小于1/2；2：大于1/2；3：全层）,2e-05,,supplied code only; not verified checkpoint config
+label,1e-05,,supplied code only; not verified checkpoint config
+输卵管,3e-05,0.2,supplied code only; not verified checkpoint config
+ER,1e-05,,supplied code only; not verified checkpoint config
+脉管癌栓或神经束,0.0001,0.3,supplied code only; not verified checkpoint config
+PR,6e-05,,supplied code only; not verified checkpoint config
+病理分期,2e-05,,supplied code only; not verified checkpoint config
+分化程度（0：高分化；1：中分化；2低分化）,2e-05,,supplied code only; not verified checkpoint config

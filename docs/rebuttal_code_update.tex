@@ -1,0 +1,144 @@
+% Updated response passages for the V4 rebuttal project. Requires its macros, figures and appendix labels.
+
+\reviewcomment{E07}{– See Reviewer 2’s notes for difficulties executing the code.}
+\authorresponse
+We appreciate the independent reproducibility assessment. We have prepared an updated code archive, including a dedicated survival package derived from the author-supplied OS/DFS scripts, configurable inputs and devices, dependency specifications, checkpoint validation, and automated tests. In our CPU audit, 15 contract tests passed and two imaging tests were skipped because MONAI/NiBabel were unavailable. The classification and MIL-Report synthetic workflows completed, as did the OS and joint OS/DFS training child processes and a separate locked evaluation. Figure-level reproduction remains distinct from model-level reproduction. The archive is a release candidate; clean installation, actual public-checkpoint inference and remote CI are not yet verified. See the detailed code responses and Appendix~\ref{sec:codeaudit}.
+
+\manuscriptchanges Code Availability; README. Final page and line numbers must be assigned against the revised manuscript.
+
+
+\reviewcomment{E13}{– See referee \#2's attachment for further helpful suggestions regarding the code.}
+\authorresponse
+We have reviewed Reviewer 2's evidentiary attachment, including R20--R22 and Appendix A. We have aligned the pretraining, classification/report and segmentation defaults with the Methods, repaired the feature and segmentation interfaces, and added an explicit survival training and evaluation package. The archive includes English documentation, dependency specifications, a synthetic NIfTI generator, CPU tests and CI configuration. The available tests and remaining blockers are documented in Appendix~\ref{sec:codeaudit}; the trained task heads, original patient splits and independent clean-environment verification remain outstanding. We distinguish implemented corrections from verified execution and do not claim that all 42 tasks are independently reproducible.
+
+\manuscriptchanges Code Availability; README. Final page and line numbers must be assigned against the revised manuscript.
+
+
+\reviewcomment{R1-S05}{5. Survival analysis lacks proportional-hazards diagnostic, calibration assessment, and competing-risks accommodation.}
+\authorresponse
+We thank the reviewer for emphasizing that discrimination alone is insufficient for survival prediction. We conducted an additional analysis using the original internal-test OS time, event and GynoMRFound risk-score records. Cervical cancer (CC) has 145 records and 20 deaths; endometrial cancer (EC) has 218 records and 18 deaths. Higher raw scores indicate higher risk, consistent with the original negative-partial-log-likelihood objective and source-code sign convention. The recalculated concordance indices are 0.813 and 0.692, respectively.
+
+\textbf{Proportional-hazards diagnostic.} We fitted a univariable Cox model with the standardized fixed risk score, using the Breslow method for tied events. The hazard ratio per standard deviation of score is 6.18 (95\% CI 2.57--14.90) for CC and 2.01 (95\% CI 1.16--3.49) for EC. As an exploratory PH diagnostic, we examined the event-wise Schoenfeld residuals against event time and computed their Spearman rank correlation. The correlations are $-0.350$ (p=0.130) and 0.335 (p=0.174), respectively (Fig. \ref{fig:survival}). We did not detect a clear monotonic time trend at the nominal 0.05 level; however, with only 20 and 18 deaths, this diagnostic is underpowered and does not establish that proportional hazards holds. This is a diagnostic of the fixed score's association in the evaluation cohort, not a verification of all assumptions of the original training model.
+
+\textbf{Exploratory absolute-risk calibration.} The prediction files contain relative risk scores but not the development-set baseline survival function needed to reconstruct the original model's absolute-risk predictions. We do not provide this baseline function or an independent external calibration analysis. We therefore used five-fold event-stratified cross-fitting (seed 42) within each internal-test cohort as an explicitly exploratory recalibration analysis. Within each training fold, the score was standardized and its Cox coefficient and Breslow baseline cumulative hazard were estimated; the predicted event probability was then calculated only in the held-out fold. We used two illustrative horizons (1,095 and 1,825 days, corresponding to approximately 3 and 5 years). Calibration was assessed using predicted-risk tertiles, Kaplan--Meier observed event probabilities and censoring-adjusted Brier scores using the training-fold censoring distribution (IPCW). Table \ref{tab:survival} summarizes the results. For CC, mean cross-fitted risks are 0.079 and 0.155, versus KM risks of 0.081 and 0.179. For EC, the corresponding risks are 0.067 and 0.074, versus 0.067 and 0.073. Despite relatively similar cohort-average values, the grouped calibration plots reveal uncertainty and discrepancies, especially in the low predicted-risk CC group at the longer horizon (mean predicted risk 0.016 versus observed KM risk 0.238, with only six records still at risk at that horizon). These results are sensitive to sparse events and censoring and do not establish individual absolute-risk accuracy. As the recalibration uses the original test cohort, even with held-out folds it is not independent validation of the locked original model. A development-derived calibration function and untouched external test cohort would be required for formal validation; these analyses are beyond the scope of the present revision.
+
+\textbf{Competing risks.} The evaluated endpoint is all-cause overall survival (death from any cause); there is no competing cause of death for this definition, so a standard right-censored survival analysis is appropriate if censoring is non-informative. The supplied binary OS event coding cannot identify competing causes of death. For future cause-specific mortality or recurrence endpoints, competing events would need to be defined, recorded and analyzed using appropriate cumulative-incidence methods. We will distinguish these endpoints in the revised Methods and Discussion and avoid implying that the current OS model is a clinically validated absolute-risk predictor.
+
+\begin{table}[H]\centering\small
+\caption{Exploratory cross-fitted overall-survival calibration. Horizons are 1,095 and 1,825 days (approximately 3 and 5 years). At risk is the number with follow-up at least as long as the horizon. KM: Kaplan--Meier; IPCW: inverse probability of censoring weighting.}\label{tab:survival}
+\begin{tabular}{llrrrrr}\toprule
+Cohort & Days & Deaths & At risk & Mean predicted & KM risk & Brier \\
+\midrule
+CC & 1,095 & 9 & 57 & 0.079 & 0.081 & 0.058 \\
+CC & 1,825 & 15 & 48 & 0.155 & 0.179 & 0.120 \\
+EC & 1,095 & 14 & 188 & 0.067 & 0.067 & 0.062 \\
+EC & 1,825 & 15 & 130 & 0.074 & 0.073 & 0.065 \\
+\bottomrule\end{tabular}\end{table}
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth,height=.53\textheight,keepaspectratio]{figures/survival_diagnostics.pdf}
+\caption{Exploratory survival-score diagnostics and cross-fitted absolute-risk recalibration. Rows: CC (145 records, 20 deaths) and EC (218 records, 18 deaths). Left: event-wise Schoenfeld residuals versus event time in days, with exploratory Spearman correlation and nominal p value. Middle/right: mean held-out-fold predicted event probability versus Kaplan--Meier observed risk in risk tertiles at the indicated 3- and 5-year horizons. Error bars denote pointwise log-log Greenwood 95\% intervals where estimable; no interval is drawn for the zero-event group. Diagonal denotes perfect calibration; axes vary by panel. These plots are internal exploratory recalibration, not independent validation of the original model.}\label{fig:survival}
+\end{figure}
+
+\textbf{Code revision and independent-evaluation protocol.} We have additionally refactored the author-supplied OS/DFS training and dataset scripts into a dedicated survival package. The default endpoint is OS, consistent with the manuscript; the shared-score joint OS/DFS objective is retained only as an optional experiment. The revised defaults follow Methods (AdamW, $10^{-6}$, 64 patients per batch, 200 epochs, mlp dimension 2048, transformer dimension 128, transformer dropout 0.1 and dropout 0.5). The implementation uses stable mini-batch Breslow partial likelihood, explicit disjoint patient manifests and validation-only checkpoint selection. It estimates the median risk threshold, baseline cumulative hazard, censoring distribution and calibration cutpoints from the training set, then freezes them for evaluation. This new protocol supports future independent absolute-risk assessment; it does not recover the missing historical baseline. The original stored-score audit was rerun with the new implementation (Table~\ref{tab:codeos}); the C-indices and exploratory PH findings agree with the preceding analysis. We also provide a descriptive Aalen--Johansen option for separately coded competing events, not a fitted recurrence model. Both OS and optional joint OS/DFS synthetic training child processes completed, and a locked evaluation command reproduced saved synthetic predictions. These are software checks, not new clinical outcomes.\par
+
+\manuscriptchanges Survival Analysis; Discussion. Final page and line numbers must be assigned against the revised manuscript.
+
+
+\reviewcomment{R1-C01}{It is found that the GynoMRFound weights have been deleted from HuggingFace, where the READMEs file instructed user to download from. Yet the inference script depends on the deleted file. create\_feature\_data.py in GynoMRFound hard-codes the load path pretrained\_models/GynoMRFound/pretrained\_GynoMRFound\_best.pth
+
+Without this checkpoint, the foundation model cannot be loaded, feature extraction cannot be run, and none of the 40-task evaluation pipeline could be run.}
+\authorresponse
+We acknowledge that the missing checkpoint prevented execution of the earlier pipeline. The updated download documentation identifies the author-provided repositories \url{https://huggingface.co/khtao/GynoMRFound} and \url{https://huggingface.co/khtao/pretrained_models}. The feature-extraction CLI accepts an explicit checkpoint path; the loader checks required tensor names and shapes and fails rather than silently proceeding with missing encoder weights. Artificial-state checkpoint contract tests passed. Actual public availability, immutable checkpoint revisions/checksums and clean-environment loading of the full checkpoint have not yet been verified; the revised archive has not been published by this audit.
+
+\manuscriptchanges Code Availability; README. Final page and line numbers must be assigned against the revised manuscript.
+
+
+\reviewcomment{R1-C02}{The script create\_feature\_data.py contains hard-coded local paths (/home/\allowbreak{}khtao/\allowbreak{}MRI\_foundation\_model\_dataset/\allowbreak{}...), Chinese-named task directories (Classify\_task/腮腺良性-恶性/), and most data-construction calls are commented out. A user would need to substantially rewrite the dataset construction even if the checkpoint were present.}
+\authorresponse
+We agree. The revised \texttt{create\_feature\_data.py} accepts a data root, explicit volume manifest, patient IDs, checkpoint, output and device through command-line arguments. The manifest contract rejects duplicate volume paths and missing files; the patient-ID test passed. The survival package similarly accepts explicit train/validation/test CSV or XLSX manifests and rejects overlapping patient IDs. The legacy converter uses an exact volume-to-patient mapping rather than ambiguous folder basenames. English examples are provided in the README and \texttt{docs/SURVIVAL.md}. Actual NIfTI feature extraction with the public checkpoint remains to be verified.
+
+\manuscriptchanges Code Availability; README. Final page and line numbers must be assigned against the revised manuscript.
+
+
+\reviewcomment{R2-C01}{Partially. The code does not run as shipped, but after applying the fixes detailed in Appendix A of my evidentiary document I was able to (a) load the pretrained weights, (b) run inference on UMD / UT-EndoMRI / dummy data through forward\_both(), (c) reproduce the figure-level numerical results from the published Source Data exactly, and (d) build a custom WebUI that wraps the model for browser-based inspection.}
+\authorresponse
+We appreciate the reviewer's successful inference after local corrections. We have prepared an updated repository with corrected feature APIs, strict checkpoint checks, explicit manifests and configurable segmentation channels. The local CPU audit passed 15 contract tests; two imaging tests were skipped. Classification and MIL-Report synthetic CLI regression tests exited successfully. The new OS and joint OS/DFS child CLIs completed two-epoch synthetic training, validation-based checkpoint selection and held-out evaluation; the enclosing smoke wrapper timed out near its final assertions, which were subsequently checked independently. A separate locked evaluation CLI exited successfully and reproduced the saved synthetic external-test predictions exactly. We have not verified full pretrained MRI inference or clean installation. The synthetic results demonstrate code execution, not clinical performance.
+
+\manuscriptchanges Code Availability. Final page and line numbers must be assigned against the revised manuscript.
+
+
+\reviewcomment{R2-C02}{– Figure-level reproduction: Fully reproducible. The Source Data shipped with the manuscript contains per-case logits, and the bundled scripts (Figure\_2-7.py, Figure\_2(d).py, Supplementary\_Figure\_3.py) regenerated every reported AUC/Dice/BLEU value within rounding.}
+\authorresponse
+We appreciate the confirmation of figure-level reproducibility. The corrected figure pipeline is separate from model training. In addition to the earlier Figure 2(d) regeneration, we ran the new \texttt{survival.source\_audit} module directly on the submitted OP-OS(CC) and OP-OS(EC) workbooks. It recovered C-indices of 0.813 and 0.692, respectively, with 1,000 valid bootstrap replicates per cohort (Table~\ref{tab:codeos}). These results concern stored scores, not inference on new MRI. The revised archive includes the audit script, aggregate outputs and execution logs.
+
+\manuscriptchanges Source Data; Code Availability. Final page and line numbers must be assigned against the revised manuscript.
+
+
+\reviewcomment{R2-C03}{– Per-task downstream reproduction: Not reproducible. The 42 per-task heads (RRTMIL aggregators, segmentation decoders, R2GenGPT projection layers, MIL-Report 79-dim head) and the patient-ID splits are not released, so independent inference on new patients for the headline tasks is not possible from public assets.}
+\authorresponse
+We agree that stored logits cannot replace downstream inference. The revised archive provides train/validation/test entry points for classification, MIL-Report and survival, and a configurable segmentation training script. In particular, the survival head can be saved and independently evaluated using its locked development baseline and threshold. The actual historical trained task heads (including PG/RC), original patient split definitions and R2GenGPT projection layers are not supplied. We therefore cannot claim independent reproduction of all 42 tasks. These assets and any restrictions on their release must be documented before publication.
+
+\manuscriptchanges Code Availability; Data Availability. Final page and line numbers must be assigned against the revised manuscript.
+
+
+\reviewcomment{R2-C04}{– Pretraining reproduction: Not reproducible. The pretraining dataset (28,755 patients) is not shareable, and the pretrain hyperparameters in the public code differ from the Methods section by factors of 10× (lr, epochs) and 3.5× (batch size), so even a from-scratch attempt cannot be aligned to the published settings without clarification.}
+\authorresponse
+We agree. The revised pretraining defaults now specify NAdam, initial LR $10^{-4}$, batch size 8 and 500 epochs, as in Methods. The segmentation defaults specify AdamW, LR $5\times10^{-4}$, batch size 2 and 400 epochs. Clinical classification/MIL-Report use NAdam, batch size 32, 200 epochs, cosine scheduling and patience 50; task-specific learning rates are explicit arguments. Survival defaults follow Methods: AdamW, LR $10^{-6}$, batch size 64, 200 epochs, mlp dimension 2048, transformer dimension 128, transformer dropout 0.1 and dropout 0.5. These are the revised implementation defaults, not a retrospective verification of historical runs. The private pretraining data and exact historical logs remain unavailable.
+
+\manuscriptchanges Pre-trained Framework; Data/Code Availability. Final page and line numbers must be assigned against the revised manuscript.
+
+
+\reviewcomment{R2-C05}{– requirements.txt lists nonexistent versions (numpy==2.4.3, tqdm==4.67.1 index-incompatible) and a nonexistent package (pretrained\_models==0.0.0); nibabel is missing entirely though required by MONAI for NIfTI reading. pip install -r requirements.txt fails immediately.}
+\authorresponse
+We have revised the dependency specification, removed the local-package placeholder, included NiBabel and documented matching PyTorch/torchvision installation. A smaller \texttt{requirements-survival.txt} is provided for the frozen-feature survival workflow, which does not require MONAI or lifelines. The previous installation attempt was blocked at MONAI in the audit environment. The proposed dependency specification is not a verified lockfile, and clean installation remains to be tested.
+
+\manuscriptchanges README; requirements.txt. Final page and line numbers must be assigned against the revised manuscript.
+
+
+\reviewcomment{R2-C06}{– create\_feature\_data.py (the main feature-extraction entry point per the README) calls model.forward\_feature(inputs) on MAECLIP3DVIT, but the method is not defined on that class. Following the README exactly causes AttributeError on first run.}
+\authorresponse
+The revised model retains the intended mean-pooled \texttt{forward\_feature} interface and provides \texttt{forward\_both} for embeddings and raw attribute logits. The feature-extraction CLI exports sigmoid probabilities separately and the checkpoint loader validates required weights. Artificial checkpoint contract tests passed; the imaging smoke test that checks real model tensor shapes was skipped because MONAI/NiBabel were unavailable. We therefore report the implementation correction, not verified full-checkpoint inference.
+
+\manuscriptchanges Code Availability; feature extraction. Final page and line numbers must be assigned against the revised manuscript.
+
+
+\reviewcomment{R2-C07}{– finetune\_segmentation.py hardcodes out\_channels=2, preventing reproduction of the 4-class segmentation results reported on UMD and UT-EndoMRI without code modification.}
+\authorresponse
+The revised segmentation entry point requires an explicit total number of label channels, including background, and validates mask ranges. Four foreground labels in UMD require five output channels. The UT-EndoMRI rater/label mapping must be confirmed before applying the same setting. The default training configuration follows Methods. The five-channel imaging smoke test is included but was skipped locally because MONAI/NiBabel were unavailable; no new segmentation performance is claimed.
+
+\manuscriptchanges Segmentation; Code Availability. Final page and line numbers must be assigned against the revised manuscript.
+
+
+\reviewcomment{R2-C08}{– Hardcoded GPU index (CUDA\_VISIBLE\_DEVICES="7"), absolute author-specific data paths (e.g., /home/\allowbreak{}khtao/\allowbreak{}MRI\_foundation\_model\_dataset/\allowbreak{}...), and Chinese-language paths and column names further reduce portability for non-author users.}
+\authorresponse
+The revised training and extraction entry points accept device, data and output arguments. The survival module removes hard-coded GPU selection, local paths and automatic folds, and provides English OS/DFS manifest schemas. An additional optional positional-embedding CUDA hardcode was replaced by a device-aware buffer and tested on CPU. The supplied legacy survival script's apparent train/validation file-name reversal is not reproduced; explicit patient membership and overlap checks are required. Actual cross-site ID alias reconciliation remains a data-curation responsibility.
+
+\manuscriptchanges README; Code Availability. Final page and line numbers must be assigned against the revised manuscript.
+
+
+\reviewcomment{R2-C09}{– data/mri\_dataset.py:17 uses from augmentations import which is unresolvable when executed from the repository root.}
+\authorresponse
+The revised MRI dataset imports its augmentation module using the package-qualified path \texttt{from data.augmentations import AugmentTensor}. The repository compiles successfully. A full import and NIfTI run in the proposed imaging environment remain unverified because MONAI/NiBabel are unavailable locally.
+
+\manuscriptchanges Code Availability. Final page and line numbers must be assigned against the revised manuscript.
+
+
+\reviewcomment{R2-C10}{In its current state, the released code is a partial reference implementation rather than a usable community resource. The pretrained encoder weights are valuable and can be loaded once the import/forward-method fixes are applied, but the absence of downstream task heads, working segmentation training script, runnable feature-extraction entry point, and clean dependency specification means that third-party teams will need substantial engineering effort before any practical use. A re-released repository with the fixes in Appendix A of my evidentiary document, an end-to-end smoke test in CI, and a worked NIfTI example would be sufficient to make this a high-impact community asset.}
+\authorresponse
+We have prepared a consolidated release candidate with an English README, model-download instructions, explicit manifests, configurable segmentation, a worked synthetic NIfTI generator, and CI configuration. The dedicated survival package includes training, locked evaluation, score-level audit, calibration and competing-risk descriptive analysis. The actual CPU verification and limitations are reported in Appendix~\ref{sec:codeaudit}. We have not published the archive or executed GitHub CI, and full MRI inference, clinical task-head reproduction and the original patient splits remain outstanding. We will not equate a synthetic smoke test or figure-level recalculation with independent clinical validation.
+
+\manuscriptchanges Code Availability; README. Final page and line numbers must be assigned against the revised manuscript.
+
+
+\reviewcomment{R2-W04}{4. Several variable names, file paths, and comments in the public code are in Chinese (e.g., `'Classify\_task/腮腺良性-恶性/'`, `'子宫内膜癌分割'`); for international reproducibility, please localize to English or provide a glossary in the README.}
+\authorresponse
+The revised public-facing entry points and README use English arguments and manifest column definitions. The survival migration guide provides exact path-to-ID conversion and English OS/DFS field names, without requiring the author-specific directory hierarchy. The historical scripts are not the supported execution path. The revised archive remains a local release candidate.
+
+\manuscriptchanges Code Availability; README. Final page and line numbers must be assigned against the revised manuscript.
+
+
+\reviewcomment{R2-m05}{5. [Discretionary] PG/RC trained-head weights are not released; releasing them would substantially aid reproduction of the generalization claim.}
+\authorresponse
+We agree that release of the PG and RC trained heads would materially improve independent reproduction. The revised code provides a runnable synthetic-tested R2T-MIL classification training interface and documents the expected feature and patient-manifest format. However, the original trained PG/RC heads and exact split identifiers are not included. We cannot claim their public availability or independent inference performance. Their release should include the encoder version, preprocessing, label schema and appropriate sharing restrictions.
+
+\manuscriptchanges Code Availability. Final page and line numbers must be assigned against the revised manuscript.

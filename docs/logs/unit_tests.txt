@@ -1,0 +1,15 @@
+test_checkpoint_missing_and_prefix (test_contracts.Contracts.test_checkpoint_missing_and_prefix) ... ok
+test_cox_breslow (test_contracts.Contracts.test_cox_breslow) ... ok
+test_encoder_fail_closed (test_contracts.Contracts.test_encoder_fail_closed) ... ok
+test_manifest_patient_ids (test_contracts.Contracts.test_manifest_patient_ids) ... ok
+test_patient_dataset_and_report_loss (test_contracts.Contracts.test_patient_dataset_and_report_loss) ... ok
+test_seg_encoder_mapping (test_contracts.Contracts.test_seg_encoder_mapping) ... ok
+test_five_channel_segmentation (test_contracts.ImagingSmoke.test_five_channel_segmentation) ... skipped 'MONAI/NiBabel unavailable'
+test_tiny_real_encoder_and_nifti (test_contracts.ImagingSmoke.test_tiny_real_encoder_and_nifti) ... skipped 'MONAI/NiBabel unavailable'
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.022s
+
+OK (skipped=2)
+Loaded 5/5 required tensors; unused target: ['clip_mlp.weight', 'clip_mlp.bias']
+Loaded 4/4 required tensors; unused target: []

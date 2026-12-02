@@ -112,7 +112,7 @@ class MAECLIP3D(nn.Module):
         grid_size = []
         for in_size, pa_size in zip(img_size, patch_size):
             grid_size.append(in_size // pa_size)
-        self.position_embeddings = build_sincos_position_embedding(grid_size, decoder_embed_dim, spatial_dims=3)
+        self.register_buffer("position_embeddings", build_sincos_position_embedding(grid_size, decoder_embed_dim, spatial_dims=3), persistent=False)
 
         self.decoder_blocks = nn.ModuleList([
             TransformerBlock(
@@ -338,6 +338,29 @@ class MAECLIP3DVIT(nn.Module):
                 ).mean(1), hidden_states
             else:
                 return input_tokens, hidden_states
+
+    def forward_feature(self, x):
+        input_tokens = self.tokenizer(x)
+        if hasattr(self, "cls_token"):
+            cls_tokens = self.cls_token.expand(input_tokens.shape[0], -1, -1)
+            input_tokens = torch.cat([cls_tokens, input_tokens], dim=1)
+        for blk in self.blocks:
+            input_tokens = blk(input_tokens)
+        input_tokens = self.norm(input_tokens)
+        if self.pool == 'mean':
+            if hasattr(self, "cls_token"):
+                return input_tokens[:, 1:, :].mean(dim=1)
+            return input_tokens.mean(dim=1)
+        if hasattr(self, "cls_token"):
+            return input_tokens[:, 0]
+        return input_tokens.mean(dim=1)
+
+    def forward_both(self, x):
+        """Return pooled embedding and raw metadata logits (apply sigmoid for probabilities)."""
+        if not hasattr(self, "output_layer"):
+            raise RuntimeError("Metadata head is not enabled")
+        feat = self.forward_feature(x)
+        return feat, self.output_layer(feat)
 
     def forward_latent(self, latent):
         latent = self.clip_mlp(latent)

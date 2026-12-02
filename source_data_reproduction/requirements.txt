@@ -1,0 +1,8 @@
+# Replacement for Source Data/Figure 2-7 & Supplementary Figure 3/requirements.txt
+numpy>=1.26.4,<2.3
+pandas>=2.2,<3
+matplotlib>=3.8,<4
+scikit-learn>=1.4,<1.7
+lifelines>=0.30,<0.31
+scipy>=1.11,<2
+openpyxl>=3.1,<4

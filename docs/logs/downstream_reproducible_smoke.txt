@@ -1,0 +1,4 @@
+Epoch 1: validation metric 1.0
+Held-out test metric: 0.75
+Epoch 1: validation metric 0.5144230769230769
+Held-out test metric: 0.5192307692307693

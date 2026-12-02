@@ -153,7 +153,7 @@ def transforms_tensor(batch, name: str, p: float):
             if torch.rand(1) < p:
                 a = random.uniform(-0.1, 0.1)
                 image = image + a
-        elif 'nosie' in name:
+        elif 'noise' in name or 'nosie' in name:
             noise_std = 0.05
             noise_mean = 0
             if torch.rand(1) < p:
@@ -170,7 +170,7 @@ def transforms_tensor(batch, name: str, p: float):
     return torch.stack(batch_new)
 
 
-def get_train_seg_transforms():
+def get_train_seg_transforms(img_size=128):
     return Compose(
         [
             # load 4 Nifti images and stack them together
@@ -184,9 +184,9 @@ def get_train_seg_transforms():
                 pixdim=(2.0, 2.0, 1.5),
                 mode=("bilinear", "nearest"),
             ),
-            RandRotated(keys=["image", "label"], range_x=0.5, range_y=0.5, range_z=0.5),
-            CenterSpatialCropd(keys=["image", "label"], roi_size=[128, 128, 128]),
-            ResizeWithPadOrCropd(keys=["image", "label"], spatial_size=[128, 128, 128]),
+            RandRotated(keys=["image", "label"], range_x=0.5, range_y=0.5, range_z=0.5, mode=("bilinear", "nearest")),
+            CenterSpatialCropd(keys=["image", "label"], roi_size=[img_size]*3),
+            ResizeWithPadOrCropd(keys=["image", "label"], spatial_size=[img_size]*3),
             RandGaussianNoised(keys=["image"], prob=0.25),
             RandGaussianSmoothd(keys=["image"], prob=0.25),
             RandAdjustContrastd(keys=["image"], prob=0.25),
@@ -201,7 +201,7 @@ def get_train_seg_transforms():
     ).set_random_state(1999)
 
 
-def get_val_seg_transforms():
+def get_val_seg_transforms(img_size=128):
     return Compose(
         [
             LoadImaged(keys=["image", "label"]),
@@ -214,8 +214,8 @@ def get_val_seg_transforms():
                 pixdim=(2.0, 2.0, 1.5),
                 mode=("bilinear", "nearest"),
             ),
-            CenterSpatialCropd(keys=["image", "label"], roi_size=[128, 128, 128]),
-            ResizeWithPadOrCropd(keys=["image", "label"], spatial_size=[128, 128, 128]),
+            CenterSpatialCropd(keys=["image", "label"], roi_size=[img_size]*3),
+            ResizeWithPadOrCropd(keys=["image", "label"], spatial_size=[img_size]*3),
             NormalizeIntensityd(keys="image", nonzero=True, channel_wise=True),
         ]
     ).set_random_state(1999)

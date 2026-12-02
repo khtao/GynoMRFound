@@ -2,7 +2,6 @@ import argparse
 import math
 import os
 
-os.environ["CUDA_VISIBLE_DEVICES"] = "5"
 import torch
 from monai.data import Dataset
 from monai.networks.nets import UNETR, UNet, BasicUNetPlusPlus, SwinUNETR
@@ -13,15 +12,17 @@ from data.augmentations import get_train_seg_transforms, get_val_seg_transforms
 from utils.logger import Visualizer
 from monai.metrics import DiceHelper
 from collections import defaultdict
+from checkpoints import read_state, load_gyno_encoder, DEFAULT_CHECKPOINT
+import csv
 from tqdm import tqdm
 
 
 def loop_segmentation(
         epochs, model, loss_fn, opt, scheduler, train_dl, valid_dl, device, path_to_save, visualizer
 ):
-    dice_func = DiceHelper(include_background=True, reduction="mean_batch", softmax=True, sigmoid=False)
+    dice_func = DiceHelper(include_background=False, reduction="mean_batch", softmax=True, sigmoid=False)
     metrics = defaultdict(list)
-    best_dice = 0
+    best_dice = -1
     best_epoch = 0
     for epoch in range(epochs):
         visualizer.plot('lr', opt.param_groups[0]["lr"])
@@ -32,6 +33,7 @@ def loop_segmentation(
 
         for i, batch_data in enumerate(tqdm(train_dl, desc="Training...")):
             inputs, mask = (batch_data["image"].to(device), batch_data["label"].to(device).long())
+            validate_mask(batch_data["label"], model)
             opt.zero_grad()
             outputs = model(inputs)
             if type(outputs) is list:
@@ -42,15 +44,15 @@ def loop_segmentation(
             opt.step()
             epoch_loss += float(loss.item())
             if i == 0:
-                max_layer = mask[0, 0].sum(dim=[1, 2]).argmax()
+                max_layer = mask[0, 0].sum(dim=[0, 1]).argmax()
                 max_mask = mask[0, 0, :, :, max_layer] / (outputs.size(1) - 1)
                 img = inputs[0, 0, :, :, max_layer]
-                img = (img - img.min()) / (img.max() - img.min())
-                max_pred = 1 - outputs.softmax(dim=1)[0, 0, :, :, max_layer]
+                img = (img - img.min()) / (img.max() - img.min()).clamp_min(1e-8)
+                max_pred = outputs.softmax(dim=1)[0].argmax(dim=0)[:, :, max_layer] / (outputs.size(1) - 1)
                 visualizer.img_many({'train_image': img, 'train_mask': max_mask, 'train_out': max_pred})
 
         scheduler.step()
-        epoch_loss /= len(train_dl)
+        epoch_loss /= max(1, len(train_dl))
         print(f"Training loss: {epoch_loss:.4f}, Training learning rate: {scheduler.get_last_lr()[0]:.8f}")
         visualizer.plot('train_loss', epoch_loss)
 
@@ -60,6 +62,7 @@ def loop_segmentation(
             val_loss = 0.0
             for i, batch_data in enumerate(tqdm(valid_dl, desc="Validation...")):
                 inputs, mask = (batch_data["image"].to(device), batch_data["label"].to(device).long())
+                validate_mask(batch_data["label"], model)
                 outputs = model(inputs)
                 if type(outputs) is list:
                     outputs = outputs[0]
@@ -67,17 +70,16 @@ def loop_segmentation(
                 val_loss += float(loss.item())
                 try:
                     outputs = outputs.as_tensor()
-                except:
+                except AttributeError:
                     pass
-                # put everything on cpu
                 outputs = outputs.cpu()
                 mask = mask.cpu()
                 if i == 0:
-                    max_layer = mask[0, 0].sum(dim=[1, 2]).argmax()
+                    max_layer = mask[0, 0].sum(dim=[0, 1]).argmax()
                     max_mask = mask[0, 0, :, :, max_layer] / (outputs.size(1) - 1)
                     img = inputs[0, 0, :, :, max_layer]
-                    img = (img - img.min()) / (img.max() - img.min())
-                    max_pred = 1 - outputs.softmax(dim=1)[0, 0, :, :, max_layer]
+                    img = (img - img.min()) / (img.max() - img.min()).clamp_min(1e-8)
+                    max_pred = outputs.softmax(dim=1)[0].argmax(dim=0)[:, :, max_layer] / (outputs.size(1) - 1)
                     visualizer.img_many({'val_image': img, 'val_mask': max_mask, 'val_out': max_pred})
                 socre, not_nans = dice_func(y_pred=outputs, y=mask)
                 if val_dice is None:
@@ -88,10 +90,12 @@ def loop_segmentation(
                     val_nans = not_nans
                 else:
                     val_nans += not_nans
-            dice = (val_dice / val_nans).mean()
+            dice = (val_dice[val_nans > 0] / val_nans[val_nans > 0]).mean()
+            if not torch.isfinite(dice):
+                raise ValueError("No valid foreground Dice in validation set")
             print(val_dice / val_nans, val_nans)
             visualizer.plot('val_dice', dice)
-            val_loss /= len(valid_dl)
+            val_loss /= max(1, len(valid_dl))
             visualizer.plot('val_loss', val_loss)
             if path_to_save is not None:
                 if best_dice < dice:
@@ -104,22 +108,31 @@ def loop_segmentation(
                 f"Validation loss: {val_loss:.4f}\n"
                 f"Dice: {dice:.4f}\n "
             )
-            if epoch - best_epoch >= 50:
-                print('early stopping is working')
-                break
 
     return model, metrics
 
 
+def validate_mask(mask, model):
+    if not torch.isfinite(mask).all() or not torch.equal(mask, mask.round()) or mask.min() < 0 or mask.max() >= model.num_label_channels:
+        raise ValueError("Mask must contain integer labels 0..num_classes-1 (including background)")
+
+
+def read_pairs(path, root):
+    with open(path, encoding='utf-8-sig', newline='') as handle:
+        rows=list(csv.reader(handle, skipinitialspace=True))
+    if rows and rows[0][:2]==['image','label']: rows=rows[1:]
+    if not rows or any(len(r)!=2 for r in rows): raise ValueError('Expected image,label CSV')
+    return [{'image':os.path.join(root,r[0]),'label':os.path.join(root,r[1])} for r in rows]
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--data_path", type=str,
-                        default="/home/khtao/MRI_foundation_model_dataset/kang/endometrial_cancer_dataset",
+                        default="./data/segmentation",
                         help="Path to the data directory")
     parser.add_argument("--epochs", type=int, default=400, help="Number of epochs to train the model")
-    parser.add_argument("--batch_size", type=int, default=1, help="Batch size for training")
-    parser.add_argument("--n_cpus", type=int, default=16, help="Number of cpus to use for data loading")
-    parser.add_argument("--lr", type=float, default=1e-4, help="Learning rate for training")
+    parser.add_argument("--batch_size", type=int, default=2, help="Batch size for training")
+    parser.add_argument("--n_cpus", type=int, default=4, help="Number of cpus to use for data loading")
+    parser.add_argument("--lr", type=float, default=5e-4, help="Learning rate for training")
     parser.add_argument("--weight_decay", type=float, default=0.05, help="Weight decay for training")
     parser.add_argument("--patch_size", type=int, default=16, help="Patch size for the model")
     parser.add_argument("--img_size", type=int, default=128, help="Image size for the model")
@@ -127,32 +140,29 @@ if __name__ == "__main__":
     parser.add_argument("--mlp_dim", type=int, default=3072, help="Number of layers for the model")
     parser.add_argument("--num_heads", type=int, default=12, help="Number of heads for the model")
     parser.add_argument("--dropout_rate", type=float, default=0.1, help="Dropout rate for the model")
-    parser.add_argument("--project", type=str, default="子宫内膜癌分割", help="Project for wandb logging")
+    parser.add_argument("--num_classes", type=int, required=True, help="Total label channels including background (UMD: 5)")
+    parser.add_argument("--checkpoint", type=str,
+                        default=None,
+                        help="Path to the pretrained encoder weights")
+    parser.add_argument("--project", type=str, default="endometrial_cancer_segmentation",
+                        help="Project for wandb logging")
     parser.add_argument("--seed", type=int, default=1999, help="Seed for reproducibility")
-    # parser.add_argument("--fold", type=int, default=0, help="fold number for 5 fold cross validation")
-    parser.add_argument("--model", type=str, default='UNETR')
+    parser.add_argument("--device", type=str, default="auto", help="auto, cpu or cuda device")
+    parser.add_argument("--model", type=str, default='GynoMRFound', choices=['GynoMRFound','UNETR','UNETRScratch','UNet'])
+    parser.add_argument("--train_manifest", required=True)
+    parser.add_argument("--val_manifest", required=True)
     args = parser.parse_args()
-    visualizer = Visualizer(args.project + f'-{args.model}', vis_root='分割-Result')
+    if args.patch_size != 16: parser.error("MONAI UNETR uses patch size 16")
+    visualizer = Visualizer(args.project + f'-{args.model}', vis_root='segmentation_results')
     visualizer.print_args(args)
     set_determinism(seed=args.seed)
-    val_data = open(os.path.join(args.data_path, f'val_all_repair2d.csv')).read().splitlines()
-    train_data = open(os.path.join(args.data_path, f'train_all_repair2d.csv')).read().splitlines()
-    train_files = [
-        {
-            "image": os.path.join(args.data_path, patient.split(", ")[0]),
-            "label": os.path.join(args.data_path, patient.split(", ")[1]),
-        }
-        for patient in train_data
-    ]
-    val_files = [
-        {
-            "image": os.path.join(args.data_path, patient.split(", ")[0]),
-            "label": os.path.join(args.data_path, patient.split(", ")[1]),
-        }
-        for patient in val_data
-    ]
-    train_dataset = Dataset(data=train_files, transform=get_train_seg_transforms())
-    val_dataset = Dataset(data=val_files, transform=get_val_seg_transforms())
+    if args.num_classes < 2: raise ValueError('num_classes includes background')
+    train_files=read_pairs(args.train_manifest,args.data_path)
+    val_files=read_pairs(args.val_manifest,args.data_path)
+    if {os.path.realpath(r['image']) for r in train_files} & {os.path.realpath(r['image']) for r in val_files}:
+        raise ValueError('Training and validation images overlap')
+    train_dataset = Dataset(data=train_files, transform=get_train_seg_transforms(args.img_size))
+    val_dataset = Dataset(data=val_files, transform=get_val_seg_transforms(args.img_size))
 
     train_loader = DataLoader(
         train_dataset,
@@ -160,7 +170,7 @@ if __name__ == "__main__":
         shuffle=True,
         num_workers=args.n_cpus,
         pin_memory=True,
-        persistent_workers=True,
+        persistent_workers=args.n_cpus > 0,
     )
     val_loader = DataLoader(
         val_dataset,
@@ -168,14 +178,14 @@ if __name__ == "__main__":
         shuffle=False,
         num_workers=args.n_cpus,
         pin_memory=True,
-        persistent_workers=True,
+        persistent_workers=args.n_cpus > 0,
     )
     if args.model == 'UNet':
         print("Using model - UNet")
         model = UNet(
             spatial_dims=3,
             in_channels=1,
-            out_channels=2,
+            out_channels=args.num_classes,
             channels=(16, 32, 64, 128, 256),
             strides=(2, 2, 2, 2),
         )
@@ -183,7 +193,7 @@ if __name__ == "__main__":
     else:
         model = UNETR(
             in_channels=1,
-            out_channels=2,
+            out_channels=args.num_classes,
             img_size=(args.img_size, args.img_size, args.img_size),
             hidden_size=args.hidden_size,
             mlp_dim=args.mlp_dim,
@@ -193,48 +203,17 @@ if __name__ == "__main__":
             qkv_bias=True,
         )
 
+    model.num_label_channels = args.num_classes
     if args.model == 'GynoMRFound':
-        print(f"Using {args.model} pretrained model")
-        state_dict = torch.load(f"pretrained_models/GynoMRFound/pretrained_GynoMRFound_best.pth",
-                                weights_only=True)
-        modify_state_dict = {}
-        for k, v in state_dict.items():
-            if "decoder" in k:
-                continue
-            if "cls_token" in k:
-                continue
-            if "mask_token" in k:
-                continue
-            if "clip_mlp" in k:
-                continue
-            if "output_layer" in k:
-                continue
-            if "Tpar" in k:
-                continue
-            if k == 'position_embeddings':
-                continue
-            k = k.replace('tokenizer.', '')
-            modify_state_dict[k] = v
-        model.vit.load_state_dict(modify_state_dict, strict=True)
-        print('Load SRPMAE pretrained model to scratch UNETR')
+        load_gyno_encoder(model.vit, read_state(args.checkpoint or DEFAULT_CHECKPOINT), segmentation=True)
     elif args.model == 'UNETR':
-        print(f"Using {args.model} pretrained model")
-        model_path = 'pretrained_models/UNETR/UNETR_model_best_acc.pth'
-        state_dict = torch.load(model_path, weights_only=True)
-        modify_state_dict = {}
-        for k, v in state_dict.items():
-            if "out.conv.conv" in k:
-                continue
-            if "patch_embedding" in k:
-                continue
-            modify_state_dict[k] = v
-        model.load_state_dict(modify_state_dict, strict=False)
-        print('Load UNETR pretrained model to scratch UNETR')
-    elif args.model == 'UNETRScratch':
-        print('train scratch UNETR')
-
+        state=read_state(args.checkpoint or 'pretrained_models/UNETR/UNETR_model_best_acc.pth')
+        # Transfer the encoder only; decoder initialization is matched across UNETR variants.
+        vit_state={k[len('vit.'):]:v for k,v in state.items() if k.startswith('vit.')}
+        model.vit.load_state_dict(vit_state,strict=True)
     print(f"Number of parameters : {sum(p.numel() for p in model.parameters() if p.requires_grad)}")
-    device = "cuda"
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu") if args.device == 'auto' \
+        else torch.device(args.device)
 
     model = model.to(device)
     loss_fn = DC_and_CE_loss({'batch_dice': False,

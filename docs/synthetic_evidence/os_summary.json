@@ -1,0 +1,306 @@
+{
+  "best_epoch": 1,
+  "validation_selection_c": 0.5714285714285714,
+  "splits": {
+    "train": {
+      "OS": {
+        "c_index": 0.23809523809523808,
+        "ci95": [
+          0.0,
+          0.4773809523809523
+        ],
+        "valid_bootstraps": 40,
+        "requested_bootstraps": 40,
+        "seed": 42,
+        "n": 8,
+        "events": 6,
+        "censored": 2,
+        "threshold": -0.3474847078323364,
+        "logrank_p": 0.6713988060140978,
+        "group_hr": {
+          "status": "ok",
+          "beta": -0.38712618461573034,
+          "hr": 0.6790054094839836,
+          "hr_ci95": [
+            0.1123070976351449,
+            4.105246736999049
+          ],
+          "schoenfeld_spearman_rho": 0.48571428571428577,
+          "p_exploratory": 0.3287230320699708,
+          "event_times": [
+            400.0,
+            800.0,
+            1600.0,
+            2000.0,
+            2800.0,
+            3200.0
+          ],
+          "residuals": [
+            -0.4044093042515363,
+            0.5248405604502411,
+            -0.3116125396149341,
+            -0.40440930425153626,
+            0.5955906957484637,
+            0.0
+          ],
+          "standardized": false
+        },
+        "ph": {
+          "status": "ok",
+          "beta": -0.28317200068381715,
+          "hr": 0.7533901930864499,
+          "hr_ci95": [
+            0.2969503871425248,
+            1.9114195758445451
+          ],
+          "schoenfeld_spearman_rho": 0.7714285714285715,
+          "p_exploratory": 0.07239650145772594,
+          "standardized": true
+        },
+        "calibration": [
+          {
+            "horizon_days": 1095,
+            "mean_predicted": 0.21687188744544983,
+            "km_risk": 0.25,
+            "ipcw_brier": 0.23892658970458516,
+            "at_risk": 6,
+            "events_by_horizon": 2
+          },
+          {
+            "horizon_days": 1825,
+            "mean_predicted": 0.3378206789493561,
+            "km_risk": 0.3999999999999999,
+            "ipcw_brier": 0.3379157320330494,
+            "at_risk": 4,
+            "events_by_horizon": 3
+          }
+        ]
+      }
+    },
+    "val": {
+      "OS": {
+        "c_index": 0.5714285714285714,
+        "ci95": [
+          0.23809523809523808,
+          1.0
+        ],
+        "valid_bootstraps": 40,
+        "requested_bootstraps": 40,
+        "seed": 42,
+        "n": 8,
+        "events": 6,
+        "censored": 2,
+        "threshold": -0.3474847078323364,
+        "logrank_p": 0.8577948618395087,
+        "group_hr": {
+          "status": "ok",
+          "beta": 0.16633281172109668,
+          "hr": 1.1809660756786828,
+          "hr_ci95": [
+            0.19108826566009862,
+            7.298621226615349
+          ],
+          "schoenfeld_spearman_rho": -0.4285714285714286,
+          "p_exploratory": 0.3965014577259473,
+          "event_times": [
+            400.0,
+            800.0,
+            1600.0,
+            2000.0,
+            2800.0,
+            3200.0
+          ],
+          "residuals": [
+            0.585281466209711,
+            -0.3208304698817254,
+            0.5594998062854178,
+            -0.2824624869712631,
+            -0.5414875952672417,
+            0.0
+          ],
+          "standardized": false
+        },
+        "ph": {
+          "status": "ok",
+          "beta": 0.24119177564545313,
+          "hr": 1.2727650972529485,
+          "hr_ci95": [
+            0.3549522285162203,
+            4.563800034604603
+          ],
+          "schoenfeld_spearman_rho": -0.3714285714285715,
+          "p_exploratory": 0.4684781341107872,
+          "standardized": true
+        },
+        "calibration": [
+          {
+            "horizon_days": 1095,
+            "mean_predicted": 0.17485971748828888,
+            "km_risk": 0.25,
+            "ipcw_brier": 0.1815088363171342,
+            "at_risk": 6,
+            "events_by_horizon": 2
+          },
+          {
+            "horizon_days": 1825,
+            "mean_predicted": 0.2822414040565491,
+            "km_risk": 0.3999999999999999,
+            "ipcw_brier": 0.23509418487430211,
+            "at_risk": 4,
+            "events_by_horizon": 3
+          }
+        ]
+      }
+    },
+    "test": {
+      "OS": {
+        "c_index": 0.42857142857142855,
+        "ci95": [
+          0.14222689075630252,
+          0.9024999999999999
+        ],
+        "valid_bootstraps": 40,
+        "requested_bootstraps": 40,
+        "seed": 42,
+        "n": 8,
+        "events": 6,
+        "censored": 2,
+        "threshold": -0.3474847078323364,
+        "logrank_p": 0.3276550930324623,
+        "group_hr": {
+          "status": "ok",
+          "beta": -1.0844261455541115,
+          "hr": 0.33809574798450337,
+          "hr_ci95": [
+            0.03473843973402681,
+            3.290554661648598
+          ],
+          "schoenfeld_spearman_rho": 0.26482044885142486,
+          "p_exploratory": 0.612055238565705,
+          "event_times": [
+            400.0,
+            800.0,
+            1600.0,
+            2000.0,
+            2800.0,
+            3200.0
+          ],
+          "residuals": [
+            -0.2526693239207714,
+            0.6892775763431083,
+            -0.1839380502105126,
+            -0.2526693239207714,
+            0.0,
+            0.0
+          ],
+          "standardized": false
+        },
+        "ph": {
+          "status": "ok",
+          "beta": -0.348564764673108,
+          "hr": 0.7057002091005249,
+          "hr_ci95": [
+            0.28903938368260723,
+            1.7229928281032807
+          ],
+          "schoenfeld_spearman_rho": -0.14285714285714288,
+          "p_exploratory": 0.7871720116618076,
+          "standardized": true
+        },
+        "calibration": [
+          {
+            "horizon_days": 1095,
+            "mean_predicted": 0.15146467089653015,
+            "km_risk": 0.25,
+            "ipcw_brier": 0.2082144070824536,
+            "at_risk": 6,
+            "events_by_horizon": 2
+          },
+          {
+            "horizon_days": 1825,
+            "mean_predicted": 0.24560445547103882,
+            "km_risk": 0.3999999999999999,
+            "ipcw_brier": 0.2963726494991493,
+            "at_risk": 4,
+            "events_by_horizon": 3
+          }
+        ]
+      }
+    },
+    "external_test": {
+      "OS": {
+        "c_index": 0.14285714285714285,
+        "ci95": [
+          0.0,
+          0.5738095238095237
+        ],
+        "valid_bootstraps": 40,
+        "requested_bootstraps": 40,
+        "seed": 42,
+        "n": 8,
+        "events": 6,
+        "censored": 2,
+        "threshold": -0.3474847078323364,
+        "logrank_p": 0.03308311965202329,
+        "group_hr": {
+          "status": "ok",
+          "beta": -2.1018112875901913,
+          "hr": 0.12223482519816528,
+          "hr_ci95": [
+            0.01245925627199463,
+            1.1992170451466304
+          ],
+          "schoenfeld_spearman_rho": 0.2571428571428572,
+          "p_exploratory": 0.6227871720116619,
+          "event_times": [
+            400.0,
+            800.0,
+            1600.0,
+            2000.0,
+            2800.0,
+            3200.0
+          ],
+          "residuals": [
+            -0.16924526612882002,
+            -0.23406103787081325,
+            0.671619050869054,
+            -0.26831292510034765,
+            1.1102230246251565e-16,
+            0.0
+          ],
+          "standardized": false
+        },
+        "ph": {
+          "status": "ok",
+          "beta": -1.3420915017628878,
+          "hr": 0.26129859021000107,
+          "hr_ci95": [
+            0.06373231516267917,
+            1.0713082220762655
+          ],
+          "schoenfeld_spearman_rho": 0.2,
+          "p_exploratory": 0.7040000000000001,
+          "standardized": true
+        },
+        "calibration": [
+          {
+            "horizon_days": 1095,
+            "mean_predicted": 0.379576712846756,
+            "km_risk": 0.25,
+            "ipcw_brier": 0.46405622823275716,
+            "at_risk": 6,
+            "events_by_horizon": 2
+          },
+          {
+            "horizon_days": 1825,
+            "mean_predicted": 0.4985373616218567,
+            "km_risk": 0.3999999999999999,
+            "ipcw_brier": 0.49472933464629,
+            "at_risk": 4,
+            "events_by_horizon": 3
+          }
+        ]
+      }
+    }
+  }
+}

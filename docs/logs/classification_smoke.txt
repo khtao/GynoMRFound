@@ -1,0 +1,2 @@
+Epoch 1: validation metric 1.0
+Held-out test metric: 0.75

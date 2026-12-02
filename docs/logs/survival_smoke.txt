@@ -1,0 +1,8 @@
+Epoch 1/2 validation C=0.5714285714285714
+Epoch 2/2 validation C=0.5714285714285714
+Completed locked evaluation: {'train': {'OS': 0.23809523809523808}, 'val': {'OS': 0.5714285714285714}, 'test': {'OS': 0.42857142857142855}, 'external_test': {'OS': 0.14285714285714285}}
+PASS os: checkpoint, locked threshold, 4 split predictions, KM and calibration outputs
+Epoch 1/2 validation C=0.6779448621553885
+Epoch 2/2 validation C=0.6779448621553885
+Completed locked evaluation: {'train': {'OS': 0.19047619047619047, 'DFS': 0.3157894736842105}, 'val': {'OS': 0.6190476190476191, 'DFS': 0.7368421052631579}, 'test': {'OS': 0.38095238095238093, 'DFS': 0.42105263157894735}, 'external_test': {'OS': 0.14285714285714285, 'DFS': 0.3684210526315789}}
+Both child CLIs printed completion; the enclosing tool timed out near the final joint assertions. A separate check of the saved artifacts then passed for OS and joint (best epoch, four split predictions, fixed thresholds, OS/DFS KM and calibration outputs). This is not a clean exit of the original wrapper.

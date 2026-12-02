@@ -1,83 +1,61 @@
-from mri_dataset import MedLMDBDataset, list_file_tree
+import os
+from typing import List, Optional, Sequence, Union
+
+from data.mri_dataset import MedLMDBDataset, list_file_tree
+
+DEFAULT_LMDB_ROOT = './data/lmdb/all_datasets_128'
+DEFAULT_DATA_ROOT = './data/mri'
+DEFAULT_METADATA_DIR = './data/metadata'
 
 
-def get_train_class_dataset():
-    train_dataset = MedLMDBDataset(
-        lmdb_root='/home/khtao/Foundation_Model_cache/all_datasets_128',
-        dir_root='/home/khtao/mri_datasets',
-        meta_path=list_file_tree('/mnt/WorkCenter/PycharmProjects/2025-11/MetaMAE/report_with_multilabel', 'xlsx'),
-        return_key='class',
+def _default(setting: str, fallback: str) -> str:
+    return os.environ.get(setting, fallback)
+
+
+def _meta_files(path: Optional[Union[str, Sequence[str]]]) -> List[str]:
+    if path is None:
+        path = _default('GYNOMR_METADATA_DIR', DEFAULT_METADATA_DIR)
+    if isinstance(path, str):
+        if os.path.isdir(path):
+            return list_file_tree(path, 'xlsx')
+        return [path]
+    return list(path)
+
+
+def _dataset(meta_path, lmdb_root, dir_root, return_key, mode, strict_center, **kwargs):
+    return MedLMDBDataset(
+        lmdb_root=lmdb_root or _default('GYNOMR_LMDB_ROOT', DEFAULT_LMDB_ROOT),
+        dir_root=dir_root or _default('GYNOMR_DATA_ROOT', DEFAULT_DATA_ROOT),
+        meta_path=_meta_files(meta_path),
+        return_key=return_key,
         contained_nan=True,
-        strict_center=False,
-        mode='train',
-
+        strict_center=strict_center,
+        mode=mode,
+        **kwargs,
     )
-    return train_dataset
 
 
-def get_val_class_dataset():
-    train_dataset = MedLMDBDataset(
-        lmdb_root='/home/khtao/Foundation_Model_cache/all_datasets_128',
-        dir_root='/home/khtao/mri_datasets',
-        meta_path=[
-            '/mnt/WorkCenter/PycharmProjects/2025-11/MetaMAE/report_with_multilabel/EC_shanwei_withtxt_adjust.xlsx',
-            '/mnt/WorkCenter/PycharmProjects/2025-11/MetaMAE/report_with_multilabel/风险分层-深汕妇科_ori.xlsx',
-            '/mnt/WorkCenter/PycharmProjects/2025-11/MetaMAE/report_with_multilabel/CC_guangzhoushizhongliuyiyuan_withtxt_adjust.xlsx',
-            '/mnt/WorkCenter/PycharmProjects/2025-11/MetaMAE/report_with_multilabel/CC_shanwei_withtxt_adjust_buchongbaogao20251201.xlsx',
-            '/mnt/WorkCenter/PycharmProjects/2025-11/MetaMAE/report_with_multilabel/zigongjiliu_shanwei_withtxt_adjust.xlsx',
-            '/mnt/WorkCenter/PycharmProjects/2025-11/MetaMAE/report_with_multilabel/深汕_盆腔_MRI_整理后数据_整理Kang.xlsx',
-        ],
-        return_key='class',
-        contained_nan=True,
-        strict_center=True,
-        mode='val',
-    )
-    return train_dataset
+def get_train_class_dataset(meta_path=None, lmdb_root=None, dir_root=None, **kwargs):
+    return _dataset(meta_path, lmdb_root, dir_root, 'class', 'train', False, **kwargs)
 
 
-def get_train_text_dataset():
-    train_dataset = MedLMDBDataset(
-        lmdb_root='/home/khtao/Foundation_Model_cache/all_datasets_128',
-        dir_root='/home/khtao/mri_datasets',
-        meta_path=list_file_tree('/mnt/WorkCenter/PycharmProjects/2025-11/MetaMAE/report_with_multilabel', 'xlsx'),
-        return_key='structure',
-        contained_nan=True,
-        strict_center=False,
-        mode='train',
-
-    )
-    return train_dataset
+def get_val_class_dataset(meta_path=None, lmdb_root=None, dir_root=None, **kwargs):
+    return _dataset(meta_path, lmdb_root, dir_root, 'class', 'val', True, **kwargs)
 
 
-def get_val_text_dataset():
-    train_dataset = MedLMDBDataset(
-        lmdb_root='/home/khtao/Foundation_Model_cache/all_datasets_128',
-        dir_root='/home/khtao/mri_datasets',
-        meta_path=[
-            '/mnt/WorkCenter/PycharmProjects/2025-11/MetaMAE/report_with_multilabel/EC_shanwei_withtxt_adjust.xlsx',
-            '/mnt/WorkCenter/PycharmProjects/2025-11/MetaMAE/report_with_multilabel/风险分层-深汕妇科_ori.xlsx',
-            '/mnt/WorkCenter/PycharmProjects/2025-11/MetaMAE/report_with_multilabel/CC_guangzhoushizhongliuyiyuan_withtxt_adjust.xlsx',
-            '/mnt/WorkCenter/PycharmProjects/2025-11/MetaMAE/report_with_multilabel/CC_shanwei_withtxt_adjust_buchongbaogao20251201.xlsx',
-            '/mnt/WorkCenter/PycharmProjects/2025-11/MetaMAE/report_with_multilabel/zigongjiliu_shanwei_withtxt_adjust.xlsx',
-            '/mnt/WorkCenter/PycharmProjects/2025-11/MetaMAE/report_with_multilabel/深汕_盆腔_MRI_整理后数据_整理Kang.xlsx',
-        ],
-        return_key='structure',
-        contained_nan=True,
-        strict_center=True,
-        mode='val',
-    )
-    return train_dataset
+def get_train_text_dataset(meta_path=None, lmdb_root=None, dir_root=None, **kwargs):
+    return _dataset(meta_path, lmdb_root, dir_root, 'structure', 'train', False, **kwargs)
+
+
+def get_val_text_dataset(meta_path=None, lmdb_root=None, dir_root=None, **kwargs):
+    return _dataset(meta_path, lmdb_root, dir_root, 'structure', 'val', True, **kwargs)
 
 
 if __name__ == '__main__':
-    import torch
+    import json
 
-    train_dataset = get_train_class_dataset()
-    task_name = '预训练'
-    torch.save({
-        'task_name': task_name,
-        'meta_data': train_dataset.meta_data,
-        'meta_path': train_dataset.meta_path,
-        'return_key': train_dataset.return_key, },
-        task_name + '_train_dataset.pt'
-    )
+    print(json.dumps({
+        'lmdb_root': _default('GYNOMR_LMDB_ROOT', DEFAULT_LMDB_ROOT),
+        'dir_root': _default('GYNOMR_DATA_ROOT', DEFAULT_DATA_ROOT),
+        'metadata_dir': _default('GYNOMR_METADATA_DIR', DEFAULT_METADATA_DIR),
+    }, indent=2))

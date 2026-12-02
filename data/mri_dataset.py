@@ -14,7 +14,9 @@ from monai.data import MetaTensor
 from monai.transforms import LoadImage, Spacing, EnsureChannelFirst, EnsureType, Compose, EnsureTyped
 from io import BytesIO
 import tifffile
-from augmentations import AugmentTensor
+
+_READ_ENVS = {}
+from data.augmentations import AugmentTensor
 
 
 def list_file_tree(path, file_type="tif"):
@@ -44,9 +46,8 @@ class SimpleDataset(dataset.Dataset):
         try:
             image = self.transform(file_path)
             return image[0], file_path
-        except:
-            print('load error', file_path)
-            return file_path
+        except Exception as error:
+            raise RuntimeError(f"Failed to load {file_path}") from error
 
     def __len__(self):
         return len(self.files_list)
@@ -87,12 +88,17 @@ class MedLMDBDataset(dataset.Dataset):
         self.image_size = image_size
         self.strict_center = strict_center
         self.n_cpu = n_cpu
-        if os.path.exists(os.path.join(self.lmdb_root, 'data.mdb')):
-            self.lmdb_env = lmdb.open(lmdb_root).begin()
-        else:
+        if not os.path.exists(os.path.join(self.lmdb_root, 'data.mdb')):
+            os.makedirs(self.lmdb_root, exist_ok=True)
             self.make_lmdb()
-            self.lmdb_env = lmdb.open(self.lmdb_root).begin()
-        self.lmdb_meta_data = self.get_metadata_lmdb()
+        with lmdb.open(self.lmdb_root, readonly=True, lock=False) as env:
+            with env.begin() as txn:
+                config = txn.get(b'cache_spacing')
+                if config is None or tuple(pickle.loads(config)) != tuple(self.pixdim):
+                    raise ValueError('Cache spacing missing or mismatched; rebuild at a new --lmdb_root')
+                self.lmdb_meta_data = pickle.loads(txn.get(b'metadata'))
+        self._env = None
+        self._pid = None
         if self.meta_path is not None:
             self.excel_meta_data = self.get_metadata_excel()
         else:
@@ -111,62 +117,29 @@ class MedLMDBDataset(dataset.Dataset):
                 meta_data.append({'path': pp, 'label': None, 'center': center_path})
             return meta_data
 
-        # === 预处理：构建“标签目录 -> label”的映射 ===
-        # 假设 self.dataset_root 是 excel_meta_data 中相对路径的基准目录
-        # 例如：self.dataset_root = '/data/dataset'
+        # Explicit metadata membership: never include validation/test images by default.
         label_dir_map = {}
-        nan_num = 0
-        for kk in self.excel_meta_data:
-            rel_path = kk['path']
-            label_val = kk['label']
-            if str(label_val) not in ('', 'nan'):
-                label_dir_map[rel_path] = label_val
-            else:
-                nan_num += 1
-
-        # 将字典的键转为集合，便于快速判断
-        label_dirs_set = set(label_dir_map.keys())
-        assert len(label_dirs_set) == len(self.excel_meta_data) - nan_num
-        # === 处理每个图像路径 ===
+        for row in self.excel_meta_data:
+            key = os.path.normpath(str(row['path']))
+            if key in label_dir_map and label_dir_map[key] != row['label']:
+                raise ValueError(f'Conflicting metadata labels: {key}')
+            label_dir_map[key] = row['label']
         for pp in self.lmdb_meta_data:
-            pp_norm = os.path.normpath(pp)
-            center_path = os.path.dirname(os.path.dirname(pp_norm))
-            rel_path = pp.split('/')
-            parent_dir_level3 = rel_path[-4] + '/' + rel_path[-3] + '/' + rel_path[-2]
-            parent_dir_level2 = rel_path[-3] + '/' + rel_path[-2]
-            # 判断该父目录是否在已知标签目录中
-            if parent_dir_level3 in label_dirs_set:
-                label = label_dir_map[parent_dir_level3]
-                known = True
-            elif parent_dir_level2 in label_dirs_set:
-                label = label_dir_map[parent_dir_level2]
-                known = True
-            else:
-                label = None
-                known = False
-
-            # 根据 strict_center 和 contained_nan 决定是否保留
-            should_append = False
-            if self.strict_center:
-                if (self.contained_nan and known) or (label is not None):
-                    should_append = True
-            else:
-                if self.contained_nan or (label is not None):
-                    should_append = True
-
-            if should_append:
-                meta_data.append({
-                    'path': pp,
-                    'label': label,
-                    'center': center_path
-                })
-
+            path = os.path.normpath(pp)
+            parent = os.path.dirname(path)
+            candidates = [path, parent, os.path.relpath(path, self.dir_root), os.path.relpath(parent, self.dir_root)]
+            parts = parent.split(os.sep)
+            candidates += [os.path.join(*parts[-n:]) for n in (3,2) if len(parts)>=n]
+            matches = [k for k in candidates if k in label_dir_map]
+            if not matches: continue
+            label = label_dir_map[matches[0]]
+            if any(label_dir_map[k] != label for k in matches):
+                raise ValueError(f'Ambiguous labels for {path}')
+            label = label if str(label) not in ('','nan','None') else None
+            if label is not None or self.contained_nan:
+                meta_data.append({'path':pp,'label':label,'center':os.path.dirname(parent)})
+        if not meta_data: raise ValueError('No volumes matched metadata')
         return meta_data
-
-    def get_metadata_lmdb(self):
-        metadata = self.lmdb_env.get(key="metadata".encode())
-        metadata = pickle.loads(metadata)
-        return metadata
 
     def get_metadata_excel(self):
         if type(self.meta_path) is str:
@@ -175,7 +148,7 @@ class MedLMDBDataset(dataset.Dataset):
             meta_path = self.meta_path
         meta_data = []
         for pp in meta_path:
-            data = pd.read_excel(pp)
+            data = pd.read_excel(pp, dtype=str, keep_default_na=False)
             for i in range(len(data['path'])):
                 path = data['path'][i]
                 label = data[self.return_key][i]
@@ -251,6 +224,9 @@ class MedLMDBDataset(dataset.Dataset):
         total_len = len(dataloader)
         pbar = tqdm(total=total_len)
         for batch in dataloader:
+            if batch is None:
+                pbar.update(1)
+                continue
             if len(batch) == 2:
                 image, file_path = batch
                 file_path = file_path[0]
@@ -278,7 +254,9 @@ class MedLMDBDataset(dataset.Dataset):
         txn = env.begin(write=True)
         metadata = pickle.dumps(correct_meta)
         txn.put(key="metadata".encode(), value=metadata)
+        txn.put(b"cache_spacing", pickle.dumps(tuple(self.pixdim)))
         txn.commit()
+        env.close()
 
     def to_target_size(self, image):
         x, y, z = image.shape
@@ -325,7 +303,15 @@ class MedLMDBDataset(dataset.Dataset):
     def __getitem__(self, idx):
         metadata = self.meta_data[idx]
         file_path = metadata['path']
-        buff = self.lmdb_env.get(key=(file_path + '-image').encode())
+        if self._env is None or self._pid != os.getpid():
+            key = (os.getpid(), os.path.realpath(self.lmdb_root))
+            if key not in _READ_ENVS:
+                _READ_ENVS[key] = lmdb.open(self.lmdb_root, readonly=True, lock=False, readahead=False)
+            self._env = _READ_ENVS[key]
+            self._pid = os.getpid()
+        with self._env.begin() as txn:
+            buff = txn.get(key=(file_path + '-image').encode())
+        if buff is None: raise KeyError(file_path)
         image = tifffile.imread(BytesIO(buff))
         if len(image.shape) == 5 and image.shape[-1] < 3:
             print(file_path)
@@ -360,11 +346,22 @@ def random_split_xlsx(path, ratio=0.8):
 
 
 if __name__ == '__main__':
-    kk = MedLMDBDataset('/home/khtao/cache/temp',
-                        '/home/khtao/mri_datasets/kang/shenshan',
-                        ['report_with_multilabel/中山肿瘤医院.xlsx',
-                         'report_with_multilabel/深汕妇科_ori.xlsx'],
-                        return_key='class',
-                        contained_nan=False
-                        )
-    print(kk[0])
+    import argparse
+
+    parser = argparse.ArgumentParser(description='Inspect a prepared LMDB dataset')
+    parser.add_argument('--lmdb_root', type=str,
+                        default=os.environ.get('GYNOMR_LMDB_ROOT', './data/lmdb/all_datasets_128'))
+    parser.add_argument('--dir_root', type=str,
+                        default=os.environ.get('GYNOMR_DATA_ROOT', './data/mri'))
+    parser.add_argument('--meta_path', type=str, default=None)
+    parser.add_argument('--return_key', type=str, default='structure')
+    args = parser.parse_args()
+
+    kk = MedLMDBDataset(args.lmdb_root, args.dir_root,
+                        [args.meta_path] if args.meta_path else None,
+                        return_key=args.return_key,
+                        contained_nan=True,
+                        strict_center=False)
+    print(len(kk))
+    if len(kk):
+        print(kk[0])
